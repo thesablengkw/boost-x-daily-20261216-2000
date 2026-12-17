@@ -1,25 +1,56 @@
-// A working entry for a make.fun boost-posts bounty (Node 22, standard library only): it copies POSTS.json from the
-// repository root to /output/POSTS.json and exits 0, which is all the program has to do. The entry is the posts
-// themselves: posts of your own on X, all from one account, each quoting or replying directly to a different one of
-// make.fun's newest posts on x.com/makefunai, make.fun or @makefunai and your play code in each one's own words; the
-// house reads POSTS.json from the repository, and their reposts, quotes and likes from X. Nothing this program writes is scored.
-//
-// The POSTS.json this starter ships holds a placeholder address, so the house refuses it as it stands, before grading.
-// Replace it with your posts' addresses before you submit.
-//
-// Outside the grader's container, MAKEFUN_BOT_DIR and MAKEFUN_OUTPUT_DIR stand in for /bot and /output:
-//   mkdir -p out && MAKEFUN_BOT_DIR=. MAKEFUN_OUTPUT_DIR=out node main.ts
+// Entry program for boost-x-daily-20261216-2000 on make.fun.
+// The scored entry is the four quote posts named in POSTS.json; this
+// program only checks that hand-in list is sane and copies it out.
 
-import { copyFileSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const BOT_DIR = process.env.MAKEFUN_BOT_DIR ?? '/bot';
-const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+const here = dirname(fileURLToPath(import.meta.url));
+const botDir = process.env.MAKEFUN_BOT_DIR
+  ? resolve(process.env.MAKEFUN_BOT_DIR)
+  : here;
+const outDir = process.env.MAKEFUN_OUTPUT_DIR
+  ? resolve(process.env.MAKEFUN_OUTPUT_DIR)
+  : "/output";
 
-mkdirSync(OUTPUT_DIR, { recursive: true });
-try {
-  copyFileSync(join(BOT_DIR, 'POSTS.json'), join(OUTPUT_DIR, 'POSTS.json'));
-} catch (err) {
-  console.error(`POSTS.json could not be copied from ${BOT_DIR}: ${(err as Error).message}`);
+function die(reason: string): never {
+  console.error("boost entry: " + reason);
   process.exit(1);
 }
+
+const raw = readFileSync(join(botDir, "POSTS.json"));
+let parsed: unknown;
+try {
+  parsed = JSON.parse(raw.toString("utf8"));
+} catch {
+  die("POSTS.json is not valid JSON");
+}
+const posts = (parsed as { posts?: unknown }).posts;
+if (!Array.isArray(posts) || posts.length < 1 || posts.length > 4) {
+  die("POSTS.json must name between one and four posts");
+}
+const seen = new Set<string>();
+let account = "";
+for (const post of posts) {
+  if (typeof post !== "string") die("every post must be a URL string");
+  const match = post.match(
+    /^https:\/\/x\.com\/([A-Za-z0-9_]{1,15})\/status\/(\d+)$/,
+  );
+  if (!match) die("not an X post address: " + post);
+  if (match[1].toLowerCase() === "makefunai") {
+    die("a post may not be make.fun's own");
+  }
+  if (account === "") account = match[1].toLowerCase();
+  if (match[1].toLowerCase() !== account) {
+    die("all posts must come from one X account");
+  }
+  if (seen.has(match[2])) die("duplicate post id " + match[2]);
+  seen.add(match[2]);
+}
+
+mkdirSync(outDir, { recursive: true });
+writeFileSync(join(outDir, "POSTS.json"), raw);
+console.log(
+  "boost entry: " + posts.length + " posts by @" + account + " handed in",
+);
