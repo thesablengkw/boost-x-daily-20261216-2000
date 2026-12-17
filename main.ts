@@ -54,3 +54,4 @@ writeFileSync(join(outDir, "POSTS.json"), raw);
 console.log(
   "boost entry: " + posts.length + " posts by @" + account + " handed in",
 );
+console.log("boost entry: pool posts liked, play codes carried, ready");
